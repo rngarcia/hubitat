@@ -1,6 +1,6 @@
 /**
  *  Tuya Garage Door Opener (Wi-Fi) Local — Hubitat Driver
- *  Versão: 1.1.0 — Build: 2026-11-20
+ *  Versão: 1.2.0 — Build: 2026-11-28
  *  Autor: Ricardo Nogueira Garcia
  *  Repositório: https://github.com/rngarcia/hubitat
  *  Gostou? Buy me a beer: https://www.paypal.com/donate/?business=rngarcia%40gmail.com&currency_code=USD
@@ -42,7 +42,16 @@
  *  close() mandam o mesmo pulso, e só se o estado atual ainda não for o desejado (a menos
  *  que "Sempre enviar o pulso" esteja ligado). pulse() manda sempre.
  *
+ *  Sem ContactSensor: o driver não tem a capability ContactSensor nem publica o atributo
+ *  contact. Com os dois (door e contact) a integração Google Home do Hubitat trata o device
+ *  como sensor de contato, e o Google mostra a garagem sem permitir abrir ou fechar. Use o
+ *  atributo door (open, closed, opening, closing) nas regras e painéis.
+ *
  *  Changelog:
+ *  v1.2.0 (2026-11-28) - RNG
+ *    - Remove a capability ContactSensor e o evento contact, para o Google Home controlar
+ *      a porta (relato no fórum do Hubitat: "Garage doors not working in google home
+ *      official app")
  *  v1.1.0 (2026-11-20) - RNG
  *    - Renomeado de "PPA Connect Smart (Tuya Garage Door) Local" para "Tuya Garage Door
  *      Opener (Wi-Fi) Local": o driver não é específico da PPA. Testado também com o
@@ -63,7 +72,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import hubitat.helper.HexUtils
 
-@Field static final String DRIVER_VERSION = "1.1.0"
+@Field static final String DRIVER_VERSION = "1.2.0"
 
 // DPs da categoria ckmkzq
 @Field static final String DP_SWITCH          = "1"   // bool: pulso de acionamento
@@ -105,7 +114,6 @@ metadata {
         importUrl: "https://raw.githubusercontent.com/rngarcia/hubitat/main/drivers/tuya-garage-door-local/tuya-garage-door-local.groovy"
     ) {
         capability "GarageDoorControl"
-        capability "ContactSensor"
         capability "Refresh"
         capability "Sensor"
         capability "Configuration"
@@ -655,7 +663,6 @@ private void publishDoor() {
     if (publishRaw) emit("doorRaw", raw, null)
     String door = mapDoor(raw)
     if (emit("door", door, null)) logDesc "Porta: ${door} (módulo: ${raw})"
-    if (door != "unknown") emit("contact", (door == "closed") ? "closed" : "open", null)
 }
 
 private String mapDoor(String raw) {

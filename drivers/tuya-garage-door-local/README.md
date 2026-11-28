@@ -35,6 +35,10 @@ Most of these openers are a single-pulse (toggle) input, so there are no separat
 
 Some modules report the state swapped: `closed` while the door is open. The single preference **Inverter estado** swaps `opened`/`closed` and also `opening`/`closing`. It is **on by default** because the first device needed it; turn it off if your device reports correctly. The `opening`/`closing` mapping has not been validated on a moving door yet.
 
+## Google Home
+
+The driver has `GarageDoorControl` and no `ContactSensor`: it publishes the `door` attribute (open, closed, opening, closing) and does not publish `contact`. With both `door` and `contact`, Hubitat's built-in Google Home integration treats the device as a contact sensor, so Google Home shows the state but cannot open or close it ([forum report](https://community.hubitat.com/t/garage-doors-not-working-in-google-home-official-app-firmware-2-3-9-192/143992)). Without `contact`, Google Home can open and close the device, by voice and from the app. Use `door` in rules and dashboards. If you upgrade from v1.1.0, re-select the device in the Google Home app on the hub, remove the old card in Google Home and sync the devices again.
+
 ## Requirements
 
 - A fixed IP for the module (DHCP reservation on your router).

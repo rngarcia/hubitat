@@ -1,15 +1,15 @@
 {
   "packageName": "Zemismart SDM02T Energy Meter",
   "author": "Ricardo Nogueira Garcia",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "minimumHEVersion": "2.3.0",
-  "dateReleased": "2026-10-21",
+  "dateReleased": "2026-12-06",
   "category": "Integrations",
   "tags": [
     "Energy Monitoring",
     "Zigbee"
   ],
-  "releaseNotes": "v1.4.2: first release in the rngarcia/hubitat monorepo.",
+  "releaseNotes": "v1.5.0: custom names for L1/L2 via per-phase child devices (new child driver \"Zemismart SDM02T Phase Meter\").",
   "documentationLink": "https://github.com/rngarcia/hubitat/tree/main/drivers/zemismart-sdm02t#readme",
   "licenseFile": "https://raw.githubusercontent.com/rngarcia/hubitat/main/LICENSE",
   "drivers": [
@@ -18,6 +18,13 @@
       "name": "Zemismart SDM02T 2-Phase Energy Meter",
       "namespace": "rng",
       "location": "https://raw.githubusercontent.com/rngarcia/hubitat/main/drivers/zemismart-sdm02t/zemismart-sdm02t.groovy",
+      "required": true
+    },
+    {
+      "id": "e1351858-690c-46ce-833d-c994abc68c4e",
+      "name": "Zemismart SDM02T Phase Meter",
+      "namespace": "rng",
+      "location": "https://raw.githubusercontent.com/rngarcia/hubitat/main/drivers/zemismart-sdm02t/zemismart-sdm02t-phase.groovy",
       "required": true
     }
   ],

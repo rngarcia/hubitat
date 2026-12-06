@@ -1,11 +1,20 @@
 /**
  *  Zemismart SDM02T 2-Phase Energy Meter — Hubitat Driver
- *  Versão: 1.4.2 — Build: 2026-10-21
+ *  Versão: 1.5.0 — Build: 2026-12-06
  *  Autor: Ricardo Nogueira Garcia
  *  Repositório: https://github.com/rngarcia/hubitat
  *  Gostou? Buy me a beer: https://www.paypal.com/donate/?business=rngarcia%40gmail.com&currency_code=USD
  *
  *  Changelog:
+ *  v1.5.0 (2026-12-06) - RNG
+ *    - Nomes personalizados para L1 e L2 (preferências "Nome da perna L1/L2"): cada nome
+ *      preenchido cria um dispositivo filho "Zemismart SDM02T Phase Meter" com esse nome,
+ *      expondo power, energy, voltage e amperage só daquela perna (ex.: Geladeira, Rack).
+ *      Nome vazio remove o filho. Os atributos L1/L2 do pai continuam iguais.
+ *    - Preferência "Filhos: somar importada+exportada" (padrão ligada): energy do filho =
+ *      importada + exportada da perna e power/amperage em valor absoluto, para clamp
+ *      instalado invertido. Desligada: valores assinados e só energia importada.
+ *    - Requer o driver filho "Zemismart SDM02T Phase Meter" instalado (HPM instala junto)
  *  v1.4.2 (2026-10-21) - RNG
  *    - Publicado em rngarcia/hubitat: cabeçalho padronizado, namespace "rng" e importUrl
  *  (histórico anterior no bloco de comentário abaixo)
@@ -74,8 +83,8 @@
 
 import groovy.transform.Field
 
-static String version()   { '1.4.2' }
-static String timeStamp() { '2026/06/23 22:00' }
+static String version()   { '1.5.0' }
+static String timeStamp() { '2026/12/06 16:30' }
 
 metadata {
     definition(
@@ -131,6 +140,9 @@ metadata {
         input name: 'powerThreshold',     type: 'decimal', title: '<b>Threshold potência (W) — só emite se delta > valor</b>',                  defaultValue: 5.0
         input name: 'currentThreshold',   type: 'decimal', title: '<b>Threshold corrente (A) — só emite se delta > valor</b>',                  defaultValue: 0.05
         input name: 'voltageThreshold',   type: 'decimal', title: '<b>Threshold tensão (V) — só emite se delta > valor</b>',                    defaultValue: 1.0
+        input name: 'l1Name',             type: 'string',  title: '<b>Nome da perna L1</b> (vazio = sem dispositivo filho)',                    description: 'Ex.: Geladeira + Cervejeira'
+        input name: 'l2Name',             type: 'string',  title: '<b>Nome da perna L2</b> (vazio = sem dispositivo filho)',                    description: 'Ex.: Rack'
+        input name: 'childSumDirections', type: 'bool',    title: '<b>Filhos: somar importada+exportada</b> (clamp invertido; potência/corrente em módulo)', defaultValue: true
     }
 }
 
@@ -451,6 +463,74 @@ List<String> sendTuyaDP(int dp, String dpTypeHex, String valueHex) {
 void sendMeasurement(String name, def value, String unit, String label) {
     sendEvent(name: name, value: value, unit: unit, descriptionText: "${label}: ${value} ${unit}")
     if (txtEnable && name != 'powerTotal') log.info "${device.displayName} ${label}: ${value} ${unit}"
+    if (name.endsWith('L1')) updateChild('L1', name, value)
+    else if (name.endsWith('L2')) updateChild('L2', name, value)
+}
+
+// ── Dispositivos filhos por perna (nome personalizado) ────────────────────────
+private String childDni(String phase) { "${device.deviceNetworkId}-${phase}" }
+
+// Cria, renomeia ou remove os filhos conforme as preferências l1Name/l2Name
+void syncChildren() {
+    ['L1', 'L2'].each { String phase ->
+        String wanted = (settings?."${phase.toLowerCase()}Name" ?: '').toString().trim()
+        def child = getChildDevice(childDni(phase))
+        if (wanted) {
+            if (!child) {
+                try {
+                    child = addChildDevice('rng', 'Zemismart SDM02T Phase Meter', childDni(phase),
+                                           [name: "SDM02T ${phase}", label: wanted, isComponent: false])
+                    log.info "${device.displayName} Filho ${phase} criado: ${wanted}"
+                } catch (e) {
+                    log.error "${device.displayName} Não consegui criar o filho ${phase}: ${e.message} — instale o driver 'Zemismart SDM02T Phase Meter' (namespace rng)"
+                    return
+                }
+            } else if (child.label != wanted) {
+                child.setLabel(wanted)
+                log.info "${device.displayName} Filho ${phase} renomeado para: ${wanted}"
+            }
+            seedChild(phase)
+        } else if (child) {
+            deleteChildDevice(childDni(phase))
+            log.info "${device.displayName} Filho ${phase} removido (nome vazio)"
+        }
+    }
+}
+
+// Envia ao filho os valores atuais da perna (na criação e a cada salvamento)
+private void seedChild(String phase) {
+    ['power', 'energy', 'voltage', 'current'].each { String base ->
+        String attr = (base == 'energy') ? "energy${phase}" : "${base}${phase}"
+        def v = device.currentValue(attr)
+        if (v != null) updateChild(phase, attr, v)
+    }
+}
+
+// Converte uma medição da perna no evento equivalente do filho
+void updateChild(String phase, String attr, def value) {
+    def child = getChildDevice(childDni(phase))
+    if (!child || value == null) return
+    boolean sum = settings?.childSumDirections != false
+    String base = attr.substring(0, attr.length() - 2)   // power, energy, energyProduced, voltage, current
+    List<Map> ev = []
+    switch (base) {
+        case 'power':
+            ev << [name: 'power', unit: 'W', value: sum ? (value as BigDecimal).abs() : value]
+            break
+        case 'current':
+            ev << [name: 'amperage', unit: 'A', value: sum ? (value as BigDecimal).abs() : value]
+            break
+        case 'voltage':
+            ev << [name: 'voltage', unit: 'V', value: value]
+            break
+        case 'energy':
+        case 'energyProduced':
+            BigDecimal imp = (base == 'energy' ? value : (device.currentValue("energy${phase}") ?: 0)) as BigDecimal
+            BigDecimal exp = (base == 'energyProduced' ? value : (device.currentValue("energyProduced${phase}") ?: 0)) as BigDecimal
+            ev << [name: 'energy', unit: 'kWh', value: roundTo(sum ? imp + exp : imp, 2)]
+            break
+    }
+    if (ev) child.parse(ev)
 }
 
 int toUInt32(List<Integer> b) {
@@ -498,6 +578,7 @@ def initialize() {
 
 def updated() {
     log.info "${device.displayName} Preferências salvas"
+    syncChildren()
     initialize()
     if (logEnable) runIn(1800, 'logsOff')
 }
